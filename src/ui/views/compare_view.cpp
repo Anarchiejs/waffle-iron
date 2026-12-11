@@ -157,11 +157,11 @@ class CompareView final : public View {
                 *engine, telemetry, req,
                 [p](int side, const std::string& piece) {
                     if (side < 0 || side > 1) return;
-                    std::lock_guard lock(p->mutex);
+                    std::scoped_lock lock(p->mutex);
                     p->text[side] += piece;
                 },
                 [p](float fraction, const std::string& label) {
-                    std::lock_guard lock(p->mutex);
+                    std::scoped_lock lock(p->mutex);
                     p->fraction = fraction;
                     p->label = label;
                     return !p->cancel.load();
@@ -288,7 +288,7 @@ public:
         std::string texts[2], label;
         float fraction;
         {
-            std::lock_guard lock(progress_->mutex);
+            std::scoped_lock lock(progress_->mutex);
             texts[0] = progress_->text[0];
             texts[1] = progress_->text[1];
             label = progress_->label;

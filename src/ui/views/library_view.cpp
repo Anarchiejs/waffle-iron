@@ -88,13 +88,13 @@ public:
         // it will not touch the store after this returns.
         if (scan_state_) {
             scan_state_->cancel.store(true, std::memory_order_relaxed);
-            std::lock_guard lock(scan_state_->mutex);
+            std::scoped_lock lock(scan_state_->mutex);
             scan_state_->store = nullptr;
         }
         if (!scan_thread_.joinable()) return;
         bool finished = false;
         if (scan_state_) {
-            std::lock_guard lock(scan_state_->mutex);
+            std::scoped_lock lock(scan_state_->mutex);
             finished = scan_state_->finished;
         }
         if (finished)
@@ -492,7 +492,7 @@ private:
     }
     bool scan_running() const {
         if (!scan_state_) return false;
-        std::lock_guard lock(scan_state_->mutex);
+        std::scoped_lock lock(scan_state_->mutex);
         return !scan_state_->finished;
     }
     void take_scan(AppContext& ctx) {
@@ -500,7 +500,7 @@ private:
         ScanResult result;
         std::exception_ptr error;
         {
-            std::lock_guard lock(scan_state_->mutex);
+            std::scoped_lock lock(scan_state_->mutex);
             if (!scan_state_->finished) return;
             result = std::move(scan_state_->result);
             error = std::move(scan_state_->error);
@@ -559,7 +559,7 @@ private:
                         auto model = read_gguf(path, false);
                         if (!is_language_model(model)) continue;
                         {
-                            std::lock_guard lock(state->mutex);
+                            std::scoped_lock lock(state->mutex);
                             if (state->cancel.load(std::memory_order_relaxed) || !state->store) break;
                             state->store->upsert_model(model);
                         }
@@ -570,16 +570,16 @@ private:
                 }
                 result.cancelled = state->cancel.load(std::memory_order_relaxed);
                 if (!result.cancelled) {
-                    std::lock_guard lock(state->mutex);
+                    std::scoped_lock lock(state->mutex);
                     if (state->store) state->store->remove_missing_models();
                 }
             } catch (...) {
-                std::lock_guard lock(state->mutex);
+                std::scoped_lock lock(state->mutex);
                 state->error = std::current_exception();
                 state->finished = true;
                 return;
             }
-            std::lock_guard lock(state->mutex);
+            std::scoped_lock lock(state->mutex);
             state->result = std::move(result);
             state->finished = true;
         });

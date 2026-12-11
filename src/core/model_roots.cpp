@@ -125,7 +125,7 @@ OllamaIndex index_manifests(const std::filesystem::path& manifests) {
 
 void clear_ollama_cache() {
     auto& cache = ollama_cache();
-    std::lock_guard lock(cache.mutex);
+    std::scoped_lock lock(cache.mutex);
     cache.by_manifests.clear();
 }
 
@@ -137,7 +137,7 @@ std::optional<OllamaBlob> find_ollama_blob(const std::filesystem::path& path) {
     std::error_code ec;
     if (!std::filesystem::is_directory(manifests, ec)) return std::nullopt;
     auto& cache = ollama_cache();
-    std::lock_guard lock(cache.mutex);
+    std::scoped_lock lock(cache.mutex);
     const std::string key = utf8_from_path(manifests);
     auto it = cache.by_manifests.find(key);
     if (it == cache.by_manifests.end()) it = cache.by_manifests.emplace(key, index_manifests(manifests)).first;

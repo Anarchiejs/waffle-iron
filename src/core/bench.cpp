@@ -347,9 +347,8 @@ Stats stats_from(const Json* value) {
     return stats;
 }
 
-const Json& require_object(const Json& value, const char* what) {
+void require_object(const Json& value, const char* what) {
     if (value.kind != Json::Kind::Object) throw Error(std::string("JSON: expected ") + what);
-    return value;
 }
 
 } // namespace
@@ -404,7 +403,8 @@ std::string results_to_json(const std::vector<BenchResult>& results) {
 }
 
 std::vector<BenchResult> results_from_json(std::string_view text) {
-    const Json root = require_object(parse_json(text), "an object");
+    const Json root = parse_json(text);
+    require_object(root, "an object");
     const Json* rows = root.find("results");
     if (!rows || rows->kind != Json::Kind::Array) throw Error("JSON: expected a results array");
     std::vector<BenchResult> loaded;

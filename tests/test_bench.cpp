@@ -119,6 +119,7 @@ TEST_CASE("bench: stable exports and escaping", "[bench]") {
     CHECK(std::count(empty_md.begin(), empty_md.end(), '\n') == 2);
     r.model_name = "next\nline";
     CHECK(to_csv({r}).find("\"next\nline\"") != std::string::npos);
+    CHECK(to_markdown({r}).find("next<br>line") != std::string::npos);
     for (const char* formula : {"=1+1", "+sum", "-sum", "@sum"}) {
         r.model_name = formula;
         const auto cell = std::string("\"'") + formula + "\"";
@@ -127,7 +128,6 @@ TEST_CASE("bench: stable exports and escaping", "[bench]") {
     r.model_name = "plain";
     r.gpu_name = "=HYPERLINK()";
     CHECK(to_csv({r}).find("\"'=HYPERLINK()\"") != std::string::npos);
-    CHECK(to_markdown({r}).find("next<br>line") != std::string::npos);
     // A comma-decimal locale must not leak into the CSV.
     struct Comma : std::numpunct<char> {
         char do_decimal_point() const override { return ','; }

@@ -23,7 +23,7 @@ void log_callback(ggml_log_level level, const char* text, void*) {
     if (!text) return;
     std::function<void(int, std::string_view)> sink;
     {
-        std::lock_guard lock(g_log_mutex);
+        std::scoped_lock lock(g_log_mutex);
         if (level == GGML_LOG_LEVEL_ERROR || level == GGML_LOG_LEVEL_WARN) {
             std::string line(text);
             while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
@@ -38,7 +38,7 @@ void log_callback(ggml_log_level level, const char* text, void*) {
 }
 
 std::string take_recent_errors() {
-    std::lock_guard lock(g_log_mutex);
+    std::scoped_lock lock(g_log_mutex);
     std::string out;
     for (auto& line : g_recent_errors) {
         if (!out.empty()) out += " | ";
@@ -49,7 +49,7 @@ std::string take_recent_errors() {
 }
 
 void clear_recent_errors() {
-    std::lock_guard lock(g_log_mutex);
+    std::scoped_lock lock(g_log_mutex);
     g_recent_errors.clear();
 }
 
@@ -331,40 +331,40 @@ void Engine::enqueue(Job job) {
     auto q = std::make_shared<Queued>();
     q->job = std::move(job);
     {
-        std::lock_guard lock(mutex_);
+        std::scoped_lock lock(mutex_);
         queue_.push_back(std::move(q));
     }
     cv_.notify_one();
 }
 
 void Engine::cancel_all() {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     if (current_) current_->stop.request_stop();
     for (auto& q : queue_) q->stop.request_stop();
 }
 
 EngineState Engine::state() const {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     return (current_ || !queue_.empty()) ? EngineState::Busy : EngineState::Idle;
 }
 
 size_t Engine::pending() const {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     return queue_.size();
 }
 
 std::string Engine::status() const {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     return status_;
 }
 
 void Engine::set_status(std::string text) {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     status_ = std::move(text);
 }
 
 void Engine::set_log_sink(std::function<void(int, std::string_view)> sink) {
-    std::lock_guard lock(g_log_mutex);
+    std::scoped_lock lock(g_log_mutex);
     g_log_sink = std::move(sink);
 }
 
@@ -385,7 +385,7 @@ void Engine::run(const std::stop_token& thread_stop) {
         item->job(*session_); // packaged_task: exceptions go into the future
         session_->stop_ = {};
         {
-            std::lock_guard lock(mutex_);
+            std::scoped_lock lock(mutex_);
             current_.reset();
             status_.clear();
         }

@@ -461,9 +461,9 @@ void restrict_file(const std::filesystem::path& file) {
 
 std::filesystem::path sidecar(const std::filesystem::path& db_path, const char* suffix) {
 #ifdef _WIN32
-    return std::filesystem::path(db_path.wstring() + std::filesystem::path(suffix).wstring());
+    return {db_path.wstring() + std::filesystem::path(suffix).wstring()};
 #else
-    return std::filesystem::path(db_path.string() + suffix);
+    return {db_path.string() + suffix};
 #endif
 }
 
@@ -533,10 +533,15 @@ Store::Store(const std::filesystem::path& db_path) {
     if (is_link(db_path)) throw Error("Database: path is a link: " + utf8_from_path(db_path));
 
     int flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE;
+    std::filesystem::path open_path = db_path;
 #if !defined(_WIN32) && defined(SQLITE_OPEN_NOFOLLOW)
+    // SQLite refuses a link anywhere in the path with NOFOLLOW, and system folders can be links
+    // (macOS: /var -> /private/var). Resolve the folder so only the file itself must not be a link.
     flags |= SQLITE_OPEN_NOFOLLOW;
+    open_path =
+        std::filesystem::canonical(parent.empty() ? std::filesystem::current_path() : parent) / db_path.filename();
 #endif
-    const int rc = sqlite3_open_v2(utf8_from_path(db_path).c_str(), &db_, flags, nullptr);
+    const int rc = sqlite3_open_v2(utf8_from_path(open_path).c_str(), &db_, flags, nullptr);
     if (rc != SQLITE_OK || !db_) {
         std::string msg = db_ ? sqlite3_errmsg(db_) : "Cannot open";
         if (db_) sqlite3_close(db_);
@@ -561,7 +566,7 @@ Store::Store(const std::filesystem::path& db_path) {
 }
 
 Store::~Store() {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     if (db_) sqlite3_close(db_);
 }
 
@@ -575,7 +580,7 @@ std::filesystem::path Store::default_path() {
 }
 
 void Store::upsert_model(const ModelInfo& info) {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     const std::string path = path_key(info.path);
     Stmt stmt(db_, R"SQL(
 INSERT INTO models(path, file_name, name, architecture, file_type, file_size, n_params,
@@ -606,7 +611,7 @@ ON CONFLICT(path) DO UPDATE SET
 }
 
 std::vector<ModelRecord> Store::list_models() const {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     Stmt stmt(db_, R"SQL(
 SELECT path, file_name, name, architecture, file_type, file_size, n_params,
        context_length, n_layer, notes, last_seen
@@ -628,7 +633,7 @@ ORDER BY name, path
 }
 
 std::optional<ModelRecord> Store::find_model(const std::string& path) const {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     Stmt stmt(db_, R"SQL(
 SELECT path, file_name, name, architecture, file_type, file_size, n_params,
        context_length, n_layer, notes, last_seen
@@ -642,7 +647,7 @@ FROM models WHERE path = ?1
 }
 
 void Store::set_model_tags(const std::string& path, const std::vector<std::string>& tags) {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     const std::string key = model_key(path);
     require_model(db_, key);
     Transaction tx(db_);
@@ -668,7 +673,7 @@ void Store::set_model_tags(const std::string& path, const std::vector<std::strin
 }
 
 void Store::set_model_notes(const std::string& path, const std::string& notes) {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     const std::string key = model_key(path);
     require_model(db_, key);
     Stmt stmt(db_, "UPDATE models SET notes = ?2 WHERE path = ?1");
@@ -678,7 +683,7 @@ void Store::set_model_notes(const std::string& path, const std::string& notes) {
 }
 
 void Store::remove_missing_models() {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     std::vector<std::string> stale;
     {
         Stmt stmt(db_, "SELECT path FROM models");
@@ -699,7 +704,7 @@ void Store::remove_missing_models() {
 }
 
 int64_t Store::save_campaign(const std::string& name, const std::vector<BenchResult>& results) {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     Transaction tx(db_);
     Stmt campaign(db_, "INSERT INTO campaigns(name, created_at) VALUES (?1, ?2)");
     campaign.bind_text(1, name);
@@ -775,7 +780,7 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6)
 }
 
 std::vector<CampaignRecord> Store::list_campaigns() const {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     std::map<int64_t, int> counts;
     std::map<int64_t, std::string> names;
     {
@@ -806,7 +811,7 @@ std::vector<CampaignRecord> Store::list_campaigns() const {
 }
 
 std::vector<BenchResult> Store::load_campaign(int64_t id) const {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     Stmt exists(db_, "SELECT 1 FROM campaigns WHERE id = ?1");
     exists.bind_int64(1, id);
     if (!exists.step()) throw Error("Campaign not found: " + std::to_string(id));
@@ -872,7 +877,7 @@ SELECT pp_tps, tg_tps, ttft_ms, vram_peak FROM samples WHERE result_id = ?1 ORDE
 }
 
 void Store::delete_campaign(int64_t id) {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     Stmt stmt(db_, "DELETE FROM campaigns WHERE id = ?1");
     stmt.bind_int64(1, id);
     stmt.step();
@@ -880,7 +885,7 @@ void Store::delete_campaign(int64_t id) {
 }
 
 std::vector<HistoryPoint> Store::history(const std::string& model_path) const {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     Stmt stmt(db_, R"SQL(
 SELECT timestamp, llama_version, pp_mean, tg_mean, ttft_mean, pp_stddev, tg_stddev,
        n_gpu_layers, n_ctx, type_k, type_v, flash_attn, n_ubatch, swa_full, seed
@@ -915,7 +920,7 @@ ORDER BY timestamp, id
 }
 
 void Store::save_vram_check(const VramCheck& check) {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     Stmt stmt(db_, R"SQL(
 INSERT INTO vram_checks(model_path, timestamp, config, estimated_gpu, measured_gpu)
 VALUES (?1, ?2, ?3, ?4, ?5)
@@ -929,7 +934,7 @@ VALUES (?1, ?2, ?3, ?4, ?5)
 }
 
 std::vector<VramCheck> Store::vram_checks(const std::string& model_path) const {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     Stmt stmt(db_, R"SQL(
 SELECT model_path, timestamp, config, estimated_gpu, measured_gpu
 FROM vram_checks WHERE model_path = ?1 ORDER BY timestamp, id
@@ -949,7 +954,7 @@ FROM vram_checks WHERE model_path = ?1 ORDER BY timestamp, id
 }
 
 void Store::add_library_root(const std::filesystem::path& root) {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     const std::string key = path_key(root);
     if (key.empty()) throw Error("Library folder is empty");
     Stmt stmt(db_, "INSERT INTO library_roots(path) VALUES (?1) ON CONFLICT(path) DO NOTHING");
@@ -958,7 +963,7 @@ void Store::add_library_root(const std::filesystem::path& root) {
 }
 
 std::vector<std::filesystem::path> Store::library_roots() const {
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(mutex_);
     Stmt stmt(db_, "SELECT path FROM library_roots ORDER BY path");
     std::vector<std::filesystem::path> roots;
     while (stmt.step()) roots.push_back(path_from_utf8(stmt.text(0)));

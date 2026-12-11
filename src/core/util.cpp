@@ -115,7 +115,7 @@ bool model_file_is_gone(const std::filesystem::path& path) {
             (!parent_ec && !std::filesystem::exists(parent_status)))
             return false;
         if (parent_ec) return false;
-        const auto next = parent.parent_path();
+        auto next = parent.parent_path();
         if (next == parent) break;
         parent = std::move(next);
     }

@@ -485,7 +485,7 @@ void verify_plan(waffle::Store& store, const std::filesystem::path& path, const 
         if (text.find("buffer size") == std::string_view::npos && text.find("cells") == std::string_view::npos) return;
         std::string line(text);
         while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
-        std::lock_guard lock(allocations_mutex);
+        std::scoped_lock lock(allocations_mutex);
         allocations.push_back(std::move(line));
     });
     const waffle::VramVerification result = waffle::verify_model_vram(engine, &telemetry, info, input, params);

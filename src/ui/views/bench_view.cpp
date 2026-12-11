@@ -262,7 +262,7 @@ class BenchView final : public View {
             std::string label;
             float fraction;
             {
-                std::lock_guard lock(progress_->mutex);
+                std::scoped_lock lock(progress_->mutex);
                 label = progress_->label;
                 fraction = progress_->fraction;
             }
@@ -284,7 +284,7 @@ class BenchView final : public View {
                     out.results = run_campaign(
                         *engine, telemetry, g,
                         [p](float f, const std::string& label) {
-                            std::lock_guard lock(p->mutex);
+                            std::scoped_lock lock(p->mutex);
                             p->fraction = f;
                             p->label = label;
                             return !p->cancel.load();

@@ -63,12 +63,12 @@ std::optional<std::filesystem::path> read_command(const std::string& command) {
 } // namespace
 
 void push_dropped_paths(std::vector<std::filesystem::path> paths) {
-    std::lock_guard lock(g_drop_mutex);
+    std::scoped_lock lock(g_drop_mutex);
     for (auto& path : paths) g_dropped.push_back(std::move(path));
 }
 
 std::vector<std::filesystem::path> take_dropped_paths() {
-    std::lock_guard lock(g_drop_mutex);
+    std::scoped_lock lock(g_drop_mutex);
     std::vector<std::filesystem::path> paths;
     paths.swap(g_dropped);
     return paths;

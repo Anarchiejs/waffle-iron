@@ -174,7 +174,7 @@ bool Telemetry::select_device(unsigned index) {
     if (!impl_->ok) return false;
     if (impl_->apple_metal) return index == 0;
     if (index >= impl_->count) return false;
-    std::lock_guard lock(impl_->mutex);
+    std::scoped_lock lock(impl_->mutex);
     nvmlDevice_t device = nullptr;
     if (impl_->api.get_handle(index, &device) != NVML_SUCCESS) return false;
     impl_->device = device;
@@ -188,7 +188,7 @@ std::optional<GpuSample> Telemetry::sample() {
     if (!impl_->ok) return std::nullopt;
 #if defined(__APPLE__)
     if (impl_->apple_metal) {
-        std::lock_guard lock(impl_->mutex);
+        std::scoped_lock lock(impl_->mutex);
         MetalProbe probe;
         if (!metal_gpu_probe(probe)) return std::nullopt;
         GpuSample s;
@@ -198,7 +198,7 @@ std::optional<GpuSample> Telemetry::sample() {
         return s;
     }
 #endif
-    std::lock_guard lock(impl_->mutex);
+    std::scoped_lock lock(impl_->mutex);
     auto& api = impl_->api;
     GpuSample s;
     s.t_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - impl_->t0).count();

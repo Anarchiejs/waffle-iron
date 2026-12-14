@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-First release.
+First release. Tested on Windows 11 with an RTX 4060 Ti (CUDA): library, VRAM planner (checked on Qwen2.5-VL 3B and 7B), bench and monitor. The sampler lab and the comparator were not tested by hand.
 
 - Workbench for local GGUF models: library, VRAM planner, bench, sampler lab, comparator, and GPU monitor, plus the `waffle` command line.
 - Built on a pinned llama.cpp submodule, Dear ImGui, ImPlot, and DirectX 11. CUDA is optional. The monitor uses NVML from the driver.

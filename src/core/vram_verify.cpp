@@ -18,8 +18,14 @@ VramVerification verify_model_vram(Engine& engine, Telemetry* telemetry, const M
         if (auto sample = telemetry->sample()) out.before = sample->vram_used;
         out.device_name = telemetry->device_name();
     }
+    bool sampled = false;
     engine
         .submit([&](EngineSession& session) {
+            // The check must leave the GPU as it found it: unload even when the load or decode throws.
+            struct Unload {
+                EngineSession& session;
+                ~Unload() { session.unload(); }
+            } unload{session};
             session.load(load);
             auto tokens = session.tokenize("Hello", true);
             if (tokens.empty()) tokens.push_back(0);
@@ -27,17 +33,20 @@ VramVerification verify_model_vram(Engine& engine, Telemetry* telemetry, const M
             session.decode(tokens, 0);
             llama_synchronize(session.ctx());
             if (out.device_name.empty()) out.device_name = session.device_memory().name;
+            // Sample while the model is still loaded.
+            if (telemetry) {
+                if (auto sample = telemetry->sample()) {
+                    out.after = sample->vram_used;
+                    out.measured_gpu = out.after > out.before ? out.after - out.before : 0;
+                    sampled = true;
+                }
+            }
         })
         .get();
-    if (telemetry) {
-        if (auto sample = telemetry->sample()) {
-            out.after = sample->vram_used;
-            out.measured_gpu = out.after > out.before ? out.after - out.before : 0;
-        } else {
-            out.note = telemetry->available() ? "Telemetry returned no sample after the load" : telemetry->error();
-        }
-    } else {
+    if (!telemetry) {
         out.note = "No telemetry";
+    } else if (!sampled) {
+        out.note = telemetry->available() ? "Telemetry returned no sample after the load" : telemetry->error();
     }
     if (telemetry && telemetry->reports_process_memory() && out.measured_gpu)
         out.note = "Metal reports this process allocation, not device VRAM";

@@ -164,7 +164,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF_NAME}"
-          gh release create "$tag" dist/waffle-windows/* dist/waffle-linux/* dist/waffle-macos/* \
+          # One archive per platform: the artifacts hold folders (build/, assets/) and the same file names.
+          # download-artifact drops the executable bit, so set it back before packing Linux and macOS.
+          mkdir -p packages
+          chmod +x dist/waffle-linux/build/cpu-release/waffle dist/waffle-linux/build/cpu-release/WaffleIron
+          chmod +x dist/waffle-macos/build/cpu-release/waffle dist/waffle-macos/build/cpu-release/WaffleIron
+          (cd dist/waffle-windows && zip -qr "../../packages/waffle-iron-${tag}-windows-x64.zip" .)
+          tar -C dist/waffle-linux -czf "packages/waffle-iron-${tag}-linux-x64.tar.gz" .
+          tar -C dist/waffle-macos -czf "packages/waffle-iron-${tag}-macos.tar.gz" .
+          gh release create "$tag" packages/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "$tag" \
             --notes "Packages built from ${tag}. See CHANGELOG.md."

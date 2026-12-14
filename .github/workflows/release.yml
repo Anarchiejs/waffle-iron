@@ -165,5 +165,6 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME}"
           gh release create "$tag" dist/waffle-windows/* dist/waffle-linux/* dist/waffle-macos/* \
+            --repo "$GITHUB_REPOSITORY" \
             --title "$tag" \
             --notes "Packages built from ${tag}. See CHANGELOG.md."
